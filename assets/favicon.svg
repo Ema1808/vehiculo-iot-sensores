@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#0a0e17"/>
+  <!-- Marco del teléfono móvil -->
+  <rect x="18" y="10" width="28" height="44" rx="6" stroke="#00e5ff" stroke-width="2.5" fill="#111827"/>
+  <!-- Pantalla interna -->
+  <rect x="21" y="15" width="22" height="32" rx="3" fill="#04070d"/>
+  <!-- Eje orbital inercial / Giroscopio -->
+  <ellipse cx="32" cy="31" rx="20" ry="8" stroke="#ff9100" stroke-width="2" stroke-dasharray="4 2" transform="rotate(-25 32 31)"/>
+  <ellipse cx="32" cy="31" rx="8" ry="20" stroke="#00e676" stroke-width="2" stroke-dasharray="4 2" transform="rotate(-25 32 31)"/>
+  <!-- Centro inercial -->
+  <circle cx="32" cy="31" r="3" fill="#00e5ff"/>
+  <!-- Botón home -->
+  <circle cx="32" cy="50" r="1.5" fill="#4b5563"/>
+</svg>

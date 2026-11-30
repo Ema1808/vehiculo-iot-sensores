@@ -1,0 +1,291 @@
+/**
+ * ============================================================================
+ * PROYECTO: APLICACIÓN WEB DE ELECTRÓNICA SENSORIAL PARA IoT (IMU-SENSOR-APP)
+ * ARCHIVO: assets/js/command-controller.js
+ * AUTOR: Emanuel González Mayorga · 2026
+ * DESCRIPCIÓN: Controlador de seguridad y máquina de estados determinista.
+ *              Implementa Hombre Muerto (Dead-Man Switch), filtro antirrebote
+ *              (debounce 250 ms), exclusión mutua, suspensión por sacudida
+ *              y coordinación de transmisión REST / WSS.
+ * ============================================================================
+ */
+
+import { CONFIG } from "./config.js";
+
+export class CommandController {
+  constructor(apiClient, wsClient, options = {}) {
+    this.apiClient = apiClient;
+    this.wsClient = wsClient;
+
+    // Estados de operación
+    this.isArmed = options.isArmed ?? CONFIG.DEFAULTS.ARMED; // false
+    this.isLocalSimulation = options.isLocalSimulation ?? CONFIG.DEFAULTS.LOCAL_SIMULATION; // true
+    this.isDeadManPressed = false; // Requiere toque físico continuo
+    this.vehicleId = options.vehicleId || CONFIG.VEHICLE.DEFAULT_ID;
+
+    // Estados de comando y temporizadores
+    this.currentActiveCommand = "NEUTRAL";
+    this.pendingCommand = "NEUTRAL";
+    this.pendingCommandStartTime = 0;
+    this.lastSensorDataTime = performance.now();
+    this.lastHttpSendTime = 0;
+
+    // Suspensión temporal por sacudida de actuador (500 ms)
+    this.isOrientationSuspended = false;
+    this.suspensionEndTime = 0;
+
+    // Parámetros de seguridad
+    this.debounceMs = options.debounceMs || CONFIG.SENSORS.DEBOUNCE_STABLE_MS;
+    this.minSendIntervalMs = options.minSendIntervalMs || CONFIG.SENSORS.SEND_INTERVAL_MIN_MS;
+    this.shakePulseMs = options.shakePulseMs || CONFIG.SENSORS.SHAKE_SIMULATED_PULSE_MS;
+
+    // Callbacks
+    this.onCommandStateChange = options.onCommandStateChange || null;
+    this.onHttpDispatched = options.onHttpDispatched || null;
+    this.onHttpAccepted = options.onHttpAccepted || null;
+    this.onHttpError = options.onHttpError || null;
+    this.onSafetyAlert = options.onSafetyAlert || null;
+
+    this._bindVisibilityWatchdog();
+  }
+
+  setArmed(armed) {
+    const next = Boolean(armed);
+    if (next && !this.isDeadManPressed) {
+      if (typeof this.onSafetyAlert === "function") {
+        this.onSafetyAlert({ reason: "ARMADO_RECHAZADO_REQUIERE_HOMBRE_MUERTO" });
+      }
+      return false;
+    }
+
+    this.isArmed = next;
+    if (!this.isArmed) {
+      this.triggerEmergencyStop("DESARMADO_POR_USUARIO");
+    }
+    return true;
+  }
+
+  setLocalSimulation(local) {
+    this.isLocalSimulation = Boolean(local);
+  }
+
+  setVehicleId(id) {
+    this.vehicleId = Number(id);
+  }
+
+  /**
+   * Actualiza el estado del gatillo de Hombre Muerto (Dead-Man Switch)
+   * Al soltar el dedo, desarma de inmediato el sistema y solicita STOP prioritario
+   */
+  setDeadManPressed(pressed) {
+    this.isDeadManPressed = Boolean(pressed);
+
+    if (!this.isDeadManPressed) {
+      // Usuario soltó el botón de hombre muerto
+      if (this.isArmed) {
+        this.isArmed = false;
+        this.triggerEmergencyStop("HOMBRE_MUERTO_LIBERADO");
+      }
+    }
+  }
+
+  /**
+   * Recibe la interpretación de orientación continua
+   */
+  updateOrientationInput(orientationResult, now = performance.now()) {
+    this.lastSensorDataTime = now;
+
+    // Si la orientación está suspendida tras una sacudida de pala, comprobar si ya concluyó el pulso
+    if (this.isOrientationSuspended) {
+      if (now < this.suspensionEndTime) {
+        return; // Mantener suspendido
+      }
+      // Reanudar sólo cuando el usuario regrese a zona neutra
+      if (orientationResult && orientationResult.isNeutral) {
+        this.isOrientationSuspended = false;
+      } else {
+        return; // Esperando zona neutra antes de reactivar marcha
+      }
+    }
+
+    const rawCommand = orientationResult ? orientationResult.commandName : "NEUTRAL";
+    const commandId = orientationResult ? orientationResult.commandId : null;
+
+    // Si es comando neutro (dentro de zona muerta)
+    if (rawCommand === "NEUTRAL") {
+      if (this.currentActiveCommand !== "NEUTRAL" && this.currentActiveCommand !== "DETENER") {
+        this._executeCommand("NEUTRAL", null, orientationResult, now);
+      }
+      this.pendingCommand = "NEUTRAL";
+      return;
+    }
+
+    // Filtro antirrebote (Debounce de 250 ms)
+    if (rawCommand !== this.pendingCommand) {
+      this.pendingCommand = rawCommand;
+      this.pendingCommandStartTime = now;
+      return;
+    }
+
+    const durationInPending = now - this.pendingCommandStartTime;
+
+    // Si el gesto inercial se mantuvo constante y estable durante al menos 250 ms
+    if (durationInPending >= this.debounceMs) {
+      if (this.pendingCommand !== this.currentActiveCommand) {
+        this._executeCommand(this.pendingCommand, commandId, orientationResult, now);
+      }
+    }
+  }
+
+  /**
+   * Recibe un evento de sacudida inercial confirmada (Subir / Bajar Brazo)
+   */
+  handleShakeEvent(shakeResult, now = performance.now()) {
+    if (!shakeResult || !shakeResult.isShake) return;
+
+    // Una sacudida suspende momentáneamente la orientación para aislar el movimiento del brazo
+    this.isOrientationSuspended = true;
+    this.suspensionEndTime = now + this.shakePulseMs;
+
+    this._executeCommand(shakeResult.commandName, shakeResult.commandId, shakeResult, now);
+  }
+
+  /**
+   * Disparo de comando auxiliar manual (Luces, Sonido, Giros de Cabina por botón)
+   */
+  dispatchAuxiliaryCommand(commandName, commandId, now = performance.now()) {
+    this._executeCommand(commandName, commandId, { reason: "BOTON_AUXILIAR" }, now);
+  }
+
+  /**
+   * Ejecuta o conmuta el comando confirmado
+   */
+  async _executeCommand(commandName, commandId, context, now) {
+    const previousCommand = this.currentActiveCommand;
+    this.currentActiveCommand = commandName;
+
+    this._notifyStateChange({
+      command: commandName,
+      commandId,
+      previous: previousCommand,
+      context,
+      isArmed: this.isArmed,
+      isLocal: this.isLocalSimulation,
+      isDeadMan: this.isDeadManPressed,
+      timestamp: now
+    });
+
+    // En simulación local no se transmite a la red
+    if (this.isLocalSimulation) {
+      return;
+    }
+
+    // Si no está armado, no transmite movimientos de marcha o mecanismos
+    if (!this.isArmed && commandName !== "DETENER") {
+      return;
+    }
+
+    // Si es comando neutro, no necesita enviar petición REST continua
+    if (commandName === "NEUTRAL") {
+      return;
+    }
+
+    // Límite de tasa para no saturar HTTP REST
+    if (now - this.lastHttpSendTime < this.minSendIntervalMs && commandName !== "DETENER") {
+      return;
+    }
+
+    this.lastHttpSendTime = now;
+    await this._dispatchHttpRequest(commandName, commandId);
+  }
+
+  /**
+   * Transmite el comando al endpoint atómico de FastAPI en AWS
+   */
+  async _dispatchHttpRequest(commandName, commandId) {
+    if (!commandId) return;
+
+    if (typeof this.onHttpDispatched === "function") {
+      this.onHttpDispatched({ commandName, commandId, vehicleId: this.vehicleId });
+    }
+
+    try {
+      const response = await this.apiClient.enviarMovimiento(
+        commandId,
+        CONFIG.NETWORK.ORIGEN_TRANSMISION,
+        this.vehicleId
+      );
+
+      if (typeof this.onHttpAccepted === "function") {
+        this.onHttpAccepted({ commandName, commandId, response });
+      }
+    } catch (err) {
+      if (typeof this.onHttpError === "function") {
+        this.onHttpError({ commandName, commandId, error: err });
+      }
+
+      // Si falla la comunicación en vivo, desarmamos por precaución
+      this.isArmed = false;
+    }
+  }
+
+  /**
+   * Parada de emergencia manual o automática (STOP Prioritario)
+   */
+  triggerEmergencyStop(reason = "PARADA_MANUAL") {
+    const now = performance.now();
+    this.pendingCommand = "DETENER";
+    this.pendingCommandStartTime = now;
+    this.currentActiveCommand = "DETENER";
+
+    this._notifyStateChange({
+      command: "DETENER",
+      commandId: CONFIG.CATALOGO.DETENER.id,
+      reason,
+      isArmed: this.isArmed,
+      isLocal: this.isLocalSimulation,
+      isDeadMan: this.isDeadManPressed,
+      timestamp: now
+    });
+
+    if (typeof this.onSafetyAlert === "function") {
+      this.onSafetyAlert({ reason, timestamp: new Date().toISOString() });
+    }
+
+    // Si no es simulación local, emite el STOP por HTTP a AWS de inmediato
+    if (!this.isLocalSimulation) {
+      this._dispatchHttpRequest("DETENER", CONFIG.CATALOGO.DETENER.id);
+    }
+  }
+
+  /**
+   * Desarma el sistema si el usuario minimiza el navegador, cambia de pestaña o bloquea el móvil
+   */
+  _bindVisibilityWatchdog() {
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          if (this.isArmed) {
+            this.isArmed = false;
+            this.triggerEmergencyStop("PANTALLA_OCULTA_O_BLOQUEADA");
+          }
+        }
+      });
+    }
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("pagehide", () => {
+        if (this.isArmed) {
+          this.isArmed = false;
+          this.triggerEmergencyStop("PAGINA_DESCARGADA");
+        }
+      });
+    }
+  }
+
+  _notifyStateChange(state) {
+    if (typeof this.onCommandStateChange === "function") {
+      this.onCommandStateChange(state);
+    }
+  }
+}

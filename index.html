@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Control Inercial por Sensores — Excavadora IoT</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+
+  <!-- Bootstrap 5.3 & Bootstrap Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+  <!-- Estilos Personalizados Glassmorphism y 3D -->
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body class="py-2 py-md-3">
+
+  <div class="container-fluid px-2 px-md-4 max-w-1400">
+
+    <!-- BARRA SUPERIOR: ENCABEZADO Y TELEMETRÍA DE RED -->
+    <header class="d-flex flex-wrap justify-content-between align-items-center pb-2 mb-3 border-bottom border-secondary gap-2">
+      <div>
+        <div class="d-flex align-items-center gap-2">
+          <img src="assets/favicon.svg" alt="IMU Sensor Logo" width="32" height="32" class="d-inline-block">
+          <h1 class="h5 fw-bold mb-0 text-light tracking-wide text-uppercase">
+            Control Inercial para IoT <span class="badge bg-primary-subtle text-info border border-info ms-1 small">IMU 5.2</span>
+          </h1>
+        </div>
+        <small class="text-secondary font-monospace" style="font-size: 0.75rem;">
+          DeviceOrientation · DeviceMotion · AWS EC2 · Excavadora #1
+        </small>
+      </div>
+
+      <!-- Estados de Conectividad en Tiempo Real -->
+      <div class="d-flex align-items-center gap-2 flex-wrap font-monospace small">
+        <span id="badge-api-status" class="badge bg-secondary">API: VERIFICANDO...</span>
+        <span id="badge-wss-status" class="badge bg-secondary">WSS: CONECTANDO...</span>
+        <span id="badge-rds-status" class="badge bg-secondary">RDS: VERIFICANDO...</span>
+      </div>
+    </header>
+
+    <!-- CUERPO PRINCIPAL: INTERFAZ EN 2 COLUMNAS (ADAPTABLE A SMARTPHONE) -->
+    <div class="row g-3">
+
+      <!-- COLUMNA IZQUIERDA: VISUALIZADOR 3D, HOMBRE MUERTO Y CONTROLES -->
+      <div class="col-12 col-lg-6 col-xl-6">
+        <div class="d-flex flex-column gap-3">
+
+          <!-- 1. ESCENARIO 3D DEL TELÉFONO Y ORIENTACIÓN ORTOGONAL -->
+          <div class="sensor-card p-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="badge bg-dark border border-secondary text-info font-monospace">
+                <i class="bi bi-compass me-1"></i> Orientación Espacial 3D
+              </span>
+              <div class="d-flex gap-1">
+                <span id="badge-mode-status" class="badge bg-info text-dark">MODO: SIMULACIÓN LOCAL</span>
+                <span id="badge-armed-status" class="badge bg-secondary">DESARMADO (SEGURO)</span>
+              </div>
+            </div>
+
+            <!-- Escenario 3D -->
+            <div class="phone-stage rounded-3 border border-secondary">
+              <div id="phone-3d-model" class="phone-model">
+                <div class="phone-notch"></div>
+                <div class="phone-screen">
+                  <i class="bi bi-phone-fill fs-3 mb-1 text-info"></i>
+                  <span id="phone-screen-content">P: 0° | R: 0°</span>
+                </div>
+                <div class="phone-home-indicator"></div>
+
+                <!-- Etiquetas de ejes ortogonales -->
+                <span class="axis-label axis-x">+X (Roll)</span>
+                <span class="axis-label axis-y">+Y (Pitch)</span>
+                <span class="axis-label axis-z">+Z (Yaw)</span>
+              </div>
+            </div>
+
+            <div class="d-flex justify-content-between mt-2 text-center font-monospace" style="font-size: 0.72rem;">
+              <span class="text-danger">Eje X: Inclinación Lateral (Roll: γ)</span>
+              <span class="text-success">Eje Y: Inclinación Frontal (Pitch: β)</span>
+              <span class="text-info">Eje Z: Rotación Azimutal (Yaw: α)</span>
+            </div>
+          </div>
+
+          <!-- 2. BARRA DE CONTROL DE SENSORES Y MODOS -->
+          <div class="sensor-card p-3">
+            <div class="row g-2">
+              <div class="col-12 col-sm-6">
+                <button id="btn-toggle-sensors" class="btn btn-primary px-3 py-2 fw-bold w-100" type="button">
+                  <i class="bi bi-play-circle-fill me-1"></i> Activar Sensores Inerciales
+                </button>
+              </div>
+              <div class="col-6 col-sm-3">
+                <button id="btn-calibrate" class="btn btn-outline-secondary px-2 py-2 fw-semibold w-100" type="button" title="Fijar postura actual como cero neutro">
+                  <i class="bi bi-crosshair me-1"></i> Calibrar
+                </button>
+              </div>
+              <div class="col-6 col-sm-3">
+                <button id="btn-toggle-arm" class="btn btn-outline-warning px-2 py-2 fw-bold w-100" type="button">
+                  <i class="bi bi-shield-check me-1"></i> Armar
+                </button>
+              </div>
+              <div class="col-12">
+                <button id="btn-toggle-mode" class="btn btn-outline-info px-3 py-2 fw-semibold w-100" type="button">
+                  <i class="bi bi-laptop me-1"></i> Modo: Simulación Local
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. HOMBRE MUERTO (DEAD-MAN SWITCH) -->
+          <div class="sensor-card p-3 dead-man-zone text-center">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="small text-secondary fw-bold text-uppercase tracking-wider">
+                <i class="bi bi-shield-lock-fill text-warning me-1"></i> Gatillo de Habilitación Segura
+              </span>
+              <span class="badge bg-dark border border-warning text-warning small font-monospace">HOMBRE MUERTO</span>
+            </div>
+
+            <!-- Botón táctil mantenido -->
+            <button id="btn-dead-man" class="btn btn-dead-man w-100 py-4 shadow" type="button">
+              <i class="bi bi-hand-index-thumb-fill display-5 d-block mb-1"></i>
+              <span id="dead-man-status-text">MANTÉN PRESIONADO PARA HABILITAR</span>
+            </button>
+            <small class="text-secondary d-block mt-2 font-monospace" style="font-size: 0.68rem;">
+              Por seguridad, la transmisión se detiene inmediatamente si levantas el pulgar del botón.
+            </small>
+          </div>
+
+          <!-- 4. PARADA DE EMERGENCIA ABSOLUTA (STOP PRIORITARIO) -->
+          <div>
+            <button id="btn-stop-emergency" class="btn btn-danger w-100 py-3 fw-bold fs-5 text-uppercase shadow-lg d-flex align-items-center justify-content-center gap-2" type="button">
+              <i class="bi bi-octagon-fill"></i>
+              <span>DETENER VEHÍCULO (STOP PRIORITARIO)</span>
+            </button>
+          </div>
+
+          <!-- 5. PULSADORES AUXILIARES DE MECANISMOS -->
+          <div class="sensor-card p-3">
+            <span class="small text-secondary fw-bold text-uppercase d-block mb-2">
+              <i class="bi bi-grid-3x3-gap-fill text-info me-1"></i> Mecanismos y Actuadores Auxiliares
+            </span>
+            <div class="row g-2">
+              <div class="col-6 col-sm-4">
+                <button id="btn-cmd-subir-brazo" class="btn btn-outline-warning btn-aux w-100 fw-semibold" type="button">
+                  <i class="bi bi-chevron-double-up me-1"></i> Subir Brazo
+                </button>
+              </div>
+              <div class="col-6 col-sm-4">
+                <button id="btn-cmd-bajar-brazo" class="btn btn-outline-warning btn-aux w-100 fw-semibold" type="button">
+                  <i class="bi bi-chevron-double-down me-1"></i> Bajar Brazo
+                </button>
+              </div>
+              <div class="col-6 col-sm-4">
+                <button id="btn-cmd-giro-carro-izq" class="btn btn-outline-info btn-aux w-100 fw-semibold" type="button">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i> Cabina Izq
+                </button>
+              </div>
+              <div class="col-6 col-sm-4">
+                <button id="btn-cmd-giro-carro-der" class="btn btn-outline-info btn-aux w-100 fw-semibold" type="button">
+                  <i class="bi bi-arrow-clockwise me-1"></i> Cabina Der
+                </button>
+              </div>
+              <div class="col-6 col-sm-4">
+                <button id="btn-cmd-luces" class="btn btn-outline-light btn-aux w-100 fw-semibold" type="button">
+                  <i class="bi bi-lightbulb-fill text-warning me-1"></i> Luces LED
+                </button>
+              </div>
+              <div class="col-6 col-sm-4">
+                <button id="btn-cmd-sonido" class="btn btn-outline-light btn-aux w-100 fw-semibold" type="button">
+                  <i class="bi bi-volume-up-fill text-info me-1"></i> Claxon
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 6. SIMULADOR DE ESCRITORIO (FALLBACK PARA PRUEBAS SIN SENSORES MÓVILES) -->
+          <div class="sensor-card p-3">
+            <a class="d-flex justify-content-between align-items-center text-decoration-none text-secondary" data-bs-toggle="collapse" href="#collapse-simulador" role="button">
+              <span class="small fw-bold text-uppercase font-monospace">
+                <i class="bi bi-sliders me-1"></i> Simulador Virtual de Sensores (Escritorio)
+              </span>
+              <i class="bi bi-chevron-down small"></i>
+            </a>
+
+            <div class="collapse mt-3" id="collapse-simulador">
+              <div class="mb-2">
+                <label class="form-label small font-monospace text-success d-flex justify-content-between">
+                  <span>Pitch Frontal/Trasero (β):</span>
+                  <span id="label-sim-beta">0°</span>
+                </label>
+                <input type="range" class="form-range" id="sim-slider-beta" min="-60" max="60" value="0" step="1">
+              </div>
+
+              <div class="mb-2">
+                <label class="form-label small font-monospace text-danger d-flex justify-content-between">
+                  <span>Roll Lateral (γ):</span>
+                  <span id="label-sim-gamma">0°</span>
+                </label>
+                <input type="range" class="form-range" id="sim-slider-gamma" min="-60" max="60" value="0" step="1">
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label small font-monospace text-info d-flex justify-content-between">
+                  <span>Yaw Azimutal Cabina (α):</span>
+                  <span id="label-sim-alpha">0°</span>
+                </label>
+                <input type="range" class="form-range" id="sim-slider-alpha" min="0" max="360" value="0" step="1">
+              </div>
+
+              <div class="d-flex gap-2">
+                <button id="btn-sim-shake-up" class="btn btn-sm btn-outline-warning w-50 font-monospace" type="button">
+                  <i class="bi bi-arrow-up-circle me-1"></i> Sacudida +Z
+                </button>
+                <button id="btn-sim-shake-down" class="btn btn-sm btn-outline-warning w-50 font-monospace" type="button">
+                  <i class="bi bi-arrow-down-circle me-1"></i> Sacudida -Z
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- COLUMNA DERECHA: HUD TELEMÉTRICO, GUÍA DE SENSORES Y CONSOLA -->
+      <div class="col-12 col-lg-6 col-xl-6">
+        <div class="d-flex flex-column gap-3">
+
+          <!-- 1. ESTADO TELEMÉTRICO DEL COMANDO -->
+          <div class="sensor-card p-3">
+            <h2 class="h6 text-uppercase tracking-wider text-secondary mb-3 d-flex align-items-center gap-2">
+              <i class="bi bi-activity text-info"></i> Estado Telemétrico del Gesto Inercial
+            </h2>
+
+            <div class="row g-2 text-center">
+              <div class="col-6">
+                <div class="p-2 rounded-3 bg-dark border border-secondary h-100">
+                  <small class="text-secondary d-block mb-1 font-monospace">GESTO DETECTADO</small>
+                  <span id="hud-gesture-name" class="badge fs-5 px-3 py-1 bg-secondary">NEUTRAL</span>
+                  <small id="hud-gesture-reason" class="text-secondary opacity-75 d-block mt-1 font-monospace" style="font-size: 0.65rem;">Zona Neutra</small>
+                </div>
+              </div>
+
+              <div class="col-6">
+                <div class="p-2 rounded-3 bg-dark border border-secondary h-100">
+                  <small class="text-secondary d-block mb-1 font-monospace">COMANDO SOLICITADO</small>
+                  <span id="hud-command-req" class="fw-bold font-monospace text-warning">NEUTRAL --</span>
+                  <small class="text-secondary opacity-75 d-block mt-1 font-monospace" style="font-size: 0.65rem;">Filtrado Debounce (250 ms)</small>
+                </div>
+              </div>
+
+              <div class="col-6">
+                <div class="p-2 rounded-3 bg-dark border border-secondary h-100">
+                  <small class="text-secondary d-block mb-1 font-monospace">ACEPTACIÓN HTTP REST</small>
+                  <span id="hud-http-accept" class="badge bg-secondary font-monospace">Simulación local</span>
+                </div>
+              </div>
+
+              <div class="col-6">
+                <div class="p-2 rounded-3 bg-dark border border-secondary h-100">
+                  <small class="text-secondary d-block mb-1 font-monospace">VEHÍCULO OBJETIVO</small>
+                  <span class="badge bg-dark text-info border border-info font-monospace">ID: 1 (Excavadora)</span>
+                </div>
+              </div>
+
+              <!-- Último evento WSS recibido -->
+              <div class="col-12">
+                <div class="p-2 rounded-3 bg-dark border border-secondary text-start font-monospace small">
+                  <span class="text-secondary d-block" style="font-size: 0.7rem;">ÚLTIMO EVENTO RECIBIDO (WSS):</span>
+                  <span id="hud-wss-last-event" class="text-light text-break">CONEXION_ESTABLECIDA: []</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. PANEL NUMÉRICO DE SENSORES EN TIEMPO REAL -->
+          <div class="sensor-card p-3">
+            <h2 class="h6 text-uppercase tracking-wider text-secondary mb-3 d-flex align-items-center gap-2">
+              <i class="bi bi-speedometer2 text-info"></i> Telemetría Inercial en Tiempo Real
+            </h2>
+
+            <!-- Giroscopio / Orientación (Ángulos Euler) -->
+            <div class="mb-3">
+              <span class="small text-secondary font-monospace d-block mb-1">Giroscopio / DeviceOrientation (°):</span>
+              <div class="row g-2 text-center font-monospace">
+                <div class="col-4">
+                  <div class="p-2 rounded-2 bg-dark border border-secondary">
+                    <small class="text-info d-block">Yaw (α)</small>
+                    <span id="val-alpha" class="fs-6 text-light telemetry-val">0.0°</span>
+                    <small id="val-delta-alpha" class="text-secondary d-block" style="font-size: 0.65rem;">Δ: +0.0°</small>
+                  </div>
+                </div>
+                <div class="col-4">
+                  <div class="p-2 rounded-2 bg-dark border border-secondary">
+                    <small class="text-success d-block">Pitch (β)</small>
+                    <span id="val-beta" class="fs-6 text-light telemetry-val">0.0°</span>
+                    <small id="val-delta-beta" class="text-secondary d-block" style="font-size: 0.65rem;">Δ: +0.0°</small>
+                  </div>
+                </div>
+                <div class="col-4">
+                  <div class="p-2 rounded-2 bg-dark border border-secondary">
+                    <small class="text-danger d-block">Roll (γ)</small>
+                    <span id="val-gamma" class="fs-6 text-light telemetry-val">0.0°</span>
+                    <small id="val-delta-gamma" class="text-secondary d-block" style="font-size: 0.65rem;">Δ: +0.0°</small>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Acelerómetro / DeviceMotion (m/s²) -->
+            <div>
+              <span class="small text-secondary font-monospace d-block mb-1">Acelerómetro Lineal / DeviceMotion (m/s²):</span>
+              <div class="row g-2 font-monospace small">
+                <div class="col-12">
+                  <div class="d-flex justify-content-between mb-1">
+                    <span class="text-danger">Aceleración X:</span>
+                    <span id="val-ax" class="text-light">0.00 m/s²</span>
+                  </div>
+                  <div class="progress" style="height: 6px;">
+                    <div id="bar-ax" class="progress-bar bg-danger" style="width: 50%;"></div>
+                  </div>
+                </div>
+
+                <div class="col-12">
+                  <div class="d-flex justify-content-between mb-1">
+                    <span class="text-success">Aceleración Y:</span>
+                    <span id="val-ay" class="text-light">0.00 m/s²</span>
+                  </div>
+                  <div class="progress" style="height: 6px;">
+                    <div id="bar-ay" class="progress-bar bg-success" style="width: 50%;"></div>
+                  </div>
+                </div>
+
+                <div class="col-12">
+                  <div class="d-flex justify-content-between mb-1">
+                    <span class="text-info fw-bold">Aceleración Z (Sacudida Brazo):</span>
+                    <span id="val-az" class="text-info fw-bold">0.00 m/s²</span>
+                  </div>
+                  <div class="progress" style="height: 8px;">
+                    <div id="bar-az" class="progress-bar bg-info" style="width: 50%;"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. CONSOLA DE AUDITORÍA EN TIEMPO REAL -->
+          <div class="sensor-card p-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="small text-secondary fw-bold text-uppercase font-monospace">
+                <i class="bi bi-terminal-fill text-success me-1"></i> Consola de Auditoría en Tiempo Real
+              </span>
+              <span class="text-secondary font-monospace" style="font-size: 0.68rem;">Acotada a 80 eventos</span>
+            </div>
+            <div id="audit-terminal" class="audit-terminal"></div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+
+    <!-- TABLA GUÍA DEL CATÁLOGO DE GESTOS SENSORIALES (INDEPENDIENTE Y NO DUPLICADA) -->
+    <div class="sensor-card p-3 mt-3">
+      <h3 class="h6 text-uppercase tracking-wider text-secondary mb-3 d-flex align-items-center gap-2">
+        <i class="bi bi-table text-info"></i> Catálogo de Gestos Sensoriales e Inerciales (11 Comandos Atómicos)
+      </h3>
+
+      <div class="table-responsive">
+        <table class="table table-dark table-hover table-sm align-middle font-monospace small mb-0">
+          <thead>
+            <tr class="text-secondary border-secondary">
+              <th>ID</th>
+              <th>Comando</th>
+              <th>Eje / Sensor IMU</th>
+              <th>Acción Biomecánica Requerida</th>
+              <th>Categoría</th>
+              <th>Umbral / Ventana</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge bg-primary">1</span></td>
+              <td class="fw-bold text-light">AVANZAR</td>
+              <td class="text-success">Pitch (+β)</td>
+              <td>Inclinar teléfono hacia adelante</td>
+              <td>Orugas</td>
+              <td>Δβ &gt; +10° (Estable 250 ms)</td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-primary">2</span></td>
+              <td class="fw-bold text-light">RETROCEDER</td>
+              <td class="text-success">Pitch (-β)</td>
+              <td>Inclinar teléfono hacia atrás</td>
+              <td>Orugas</td>
+              <td>Δβ &lt; -10° (Estable 250 ms)</td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-primary">3</span></td>
+              <td class="fw-bold text-light">GIRAR_IZQUIERDA</td>
+              <td class="text-danger">Roll (-γ)</td>
+              <td>Inclinar teléfono hacia la izquierda</td>
+              <td>Orugas</td>
+              <td>Δγ &lt; -10° (Estable 250 ms)</td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-primary">4</span></td>
+              <td class="fw-bold text-light">GIRAR_DERECHA</td>
+              <td class="text-danger">Roll (+γ)</td>
+              <td>Inclinar teléfono hacia la derecha</td>
+              <td>Orugas</td>
+              <td>Δγ &gt; +10° (Estable 250 ms)</td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-warning text-dark">5</span></td>
+              <td class="fw-bold text-light">SUBIR_BRAZO</td>
+              <td class="text-info">Aceleración (+Z)</td>
+              <td>Sacudida rápida hacia arriba y frenado</td>
+              <td>Pluma</td>
+              <td>|az| &gt; 5.0 m/s² (100–350 ms)</td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-warning text-dark">6</span></td>
+              <td class="fw-bold text-light">BAJAR_BRAZO</td>
+              <td class="text-info">Aceleración (-Z)</td>
+              <td>Sacudida rápida hacia abajo y frenado</td>
+              <td>Pluma</td>
+              <td>|az| &gt; 5.0 m/s² (100–350 ms)</td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-info text-dark">7</span></td>
+              <td class="fw-bold text-light">GIRAR_CARRO_IZQ</td>
+              <td class="text-info">Yaw (-α)</td>
+              <td>Rotación azimutal de cabina a la izquierda</td>
+              <td>Cabina</td>
+              <td>Δα &lt; -15° (Estable 250 ms)</td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-info text-dark">8</span></td>
+              <td class="fw-bold text-light">GIRAR_CARRO_DER</td>
+              <td class="text-info">Yaw (+α)</td>
+              <td>Rotación azimutal de cabina a la derecha</td>
+              <td>Cabina</td>
+              <td>Δα &gt; +15° (Estable 250 ms)</td>
+            </tr>
+            <tr class="table-danger">
+              <td><span class="badge bg-danger">9</span></td>
+              <td class="fw-bold text-danger">DETENER</td>
+              <td class="text-danger">Global</td>
+              <td>Soltar Hombre Muerto, Zona Neutra o Botón STOP</td>
+              <td>Seguridad</td>
+              <td>Prioridad Absoluta (0 ms)</td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-secondary">25</span></td>
+              <td class="fw-bold text-light">LUCES</td>
+              <td class="text-light">Táctil</td>
+              <td>Pulsador auxiliar en pantalla</td>
+              <td>Auxiliar</td>
+              <td>Toggle 0 / 1</td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-secondary">26</span></td>
+              <td class="fw-bold text-light">SONIDO</td>
+              <td class="text-light">Táctil</td>
+              <td>Pulsador auxiliar en pantalla</td>
+              <td>Auxiliar</td>
+              <td>Pulso 500 ms</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- PIE DE PÁGINA Y CRÉDITOS OFICIALES -->
+    <footer class="text-center py-3 mt-4 border-top border-secondary text-secondary font-monospace small">
+      <p class="mb-1">
+        <strong>Práctica 5.2 — Electrónica Sensorial para IoT</strong> · Emanuel González Mayorga
+      </p>
+      <p class="mb-0 text-secondary opacity-75" style="font-size: 0.72rem;">
+        Integración Inercial W3C (DeviceOrientation/Motion) con Backend FastAPI en AWS EC2 y Amazon RDS.
+      </p>
+    </footer>
+
+  </div>
+
+  <!-- Bootstrap 5 JS Bundle -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+  <!-- Módulo ES6 Principal -->
+  <script type="module" src="assets/js/app.js"></script>
+</body>
+</html>

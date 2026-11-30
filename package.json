@@ -1,0 +1,12 @@
+{
+  "name": "vehiculo-iot-sensores",
+  "version": "1.0.0",
+  "description": "Aplicación Web Móvil de Electrónica Sensorial para IoT — Control Inercial por Teléfono Inteligente (DeviceOrientation y DeviceMotion) con AWS EC2 y Amazon RDS",
+  "main": "assets/js/app.js",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/run-node.js"
+  },
+  "author": "Emanuel González Mayorga",
+  "license": "MIT"
+}

@@ -130,10 +130,10 @@ export class UIManager {
     // 3. Estado Armado / Desarmado
     if (this.badgeArmed) {
       if (state.isArmed) {
-        this.badgeArmed.textContent = "ARMADO (TRANSMITIENDO)";
+        this.badgeArmed.textContent = "ARMADO";
         this.badgeArmed.className = "badge bg-danger px-2 py-1";
       } else {
-        this.badgeArmed.textContent = "DESARMADO (SEGURO)";
+        this.badgeArmed.textContent = "DESARMADO";
         this.badgeArmed.className = "badge bg-secondary px-2 py-1";
       }
     }
@@ -141,10 +141,10 @@ export class UIManager {
     // 4. Modo Simulación Local vs Enlace AWS Real
     if (this.badgeMode) {
       if (state.isLocal) {
-        this.badgeMode.textContent = "MODO: SIMULACIÓN LOCAL";
+        this.badgeMode.textContent = "MODO: LOCAL";
         this.badgeMode.className = "badge bg-info text-dark px-2 py-1";
       } else {
-        this.badgeMode.textContent = "MODO: ENLACE AWS REAL";
+        this.badgeMode.textContent = "MODO: AWS REAL";
         this.badgeMode.className = "badge bg-success px-2 py-1";
       }
     }

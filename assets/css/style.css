@@ -115,12 +115,12 @@ body {
 }
 
 .btn-dead-man {
-  border-radius: 1.2rem;
-  padding: 1.2rem 1rem;
-  font-size: 1.1rem;
+  border-radius: 1rem;
+  padding: 1rem 1rem;
+  font-size: 1rem;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   border: 2px solid #ff9100;
   background: linear-gradient(180deg, #2b1704 0%, #170d02 100%);
   color: #ffb74d;
@@ -130,6 +130,12 @@ body {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+}
+
+.dead-man-icon {
+  font-size: 1.9rem;
+  line-height: 1.1;
+  margin-bottom: 0.2rem;
 }
 
 .btn-dead-man.waiting-neutral {
@@ -183,7 +189,59 @@ body {
 
 /* Botones auxiliares compactos */
 .btn-aux {
-  font-size: 0.8rem;
-  padding: 0.45rem 0.6rem;
+  font-size: 0.82rem;
+  padding: 0.5rem 0.65rem;
   border-radius: 0.6rem;
+}
+
+/* --- OPTIMIZACIÓN COMPACTA PARA SMARTPHONE (< 768px) --- */
+@media (max-width: 767.98px) {
+  .sensor-card {
+    border-radius: 0.75rem;
+  }
+
+  .phone-stage {
+    height: 125px;
+  }
+
+  .phone-model {
+    width: 68px;
+    height: 104px;
+    border-radius: 13px;
+    padding: 6px 4px;
+  }
+
+  .phone-screen {
+    font-size: 0.55rem;
+    border-radius: 7px;
+  }
+
+  .axis-label {
+    font-size: 0.62rem;
+  }
+  .axis-x { right: -18px; bottom: 2px; }
+  .axis-y { top: -14px; }
+  .axis-z { left: -18px; top: 8px; }
+
+  .btn-sm-mobile {
+    font-size: 0.82rem;
+    padding-top: 0.42rem !important;
+    padding-bottom: 0.42rem !important;
+  }
+
+  .btn-dead-man {
+    padding: 0.75rem 0.75rem;
+    font-size: 0.9rem;
+    border-radius: 0.85rem;
+  }
+
+  .dead-man-icon {
+    font-size: 1.5rem;
+    margin-bottom: 0.1rem;
+  }
+
+  .audit-terminal {
+    height: 105px;
+    font-size: 0.68rem;
+  }
 }

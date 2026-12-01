@@ -285,8 +285,10 @@ export class CommandController {
       return;
     }
 
-    // Si no está armado, no transmite movimientos de marcha o mecanismos
-    if (!this.isArmed && commandName !== "DETENER") {
+    // Si no está armado, no transmite movimientos de marcha o actuadores mecánicos
+    // (Luces y Sonido son auxiliares no cinéticos y STOP siempre tiene prioridad)
+    const isNonMotionAux = commandName === "LUCES" || commandName === "SONIDO";
+    if (!this.isArmed && commandName !== "DETENER" && !isNonMotionAux) {
       return;
     }
 

@@ -67,7 +67,9 @@ class App {
   _syncArmButtonUI(isArmed) {
     const btnToggleArm = document.getElementById("btn-toggle-arm");
     if (!btnToggleArm) return;
-    btnToggleArm.className = isArmed ? "btn btn-danger px-2 py-2 fw-bold w-100" : "btn btn-outline-warning px-2 py-2 fw-bold w-100";
+    btnToggleArm.className = isArmed
+      ? "btn btn-danger btn-sm-mobile px-2 py-2 fw-bold w-100"
+      : "btn btn-outline-warning btn-sm-mobile px-2 py-2 fw-bold w-100";
     btnToggleArm.innerHTML = isArmed
       ? `<i class="bi bi-shield-slash me-1"></i> Armado`
       : `<i class="bi bi-shield-check me-1"></i> Armar`;
@@ -80,8 +82,8 @@ class App {
       if (this.sensorManager.isActive) {
         this.sensorManager.stop();
         this.pendingAutoCalibrate = false;
-        btnToggleSensors.className = "btn btn-primary px-3 py-2 fw-bold w-100";
-        btnToggleSensors.innerHTML = `<i class="bi bi-play-circle-fill me-1"></i> Activar Sensores Inerciales`;
+        btnToggleSensors.className = "btn btn-primary btn-sm-mobile px-2 py-2 fw-bold w-100";
+        btnToggleSensors.innerHTML = `<i class="bi bi-play-circle-fill me-1"></i> Activar Sensores`;
         this.commandController.triggerEmergencyStop("SENSORES_DETENIDOS");
         this.ui.log("Sensores inerciales desactivados y listeners liberados.", "info");
       } else {
@@ -90,7 +92,7 @@ class App {
           this.pendingAutoCalibrate = true;
           const ok = await this.sensorManager.start();
           if (ok) {
-            btnToggleSensors.className = "btn btn-outline-danger px-3 py-2 fw-semibold w-100";
+            btnToggleSensors.className = "btn btn-outline-danger btn-sm-mobile px-2 py-2 fw-semibold w-100";
             btnToggleSensors.innerHTML = `<i class="bi bi-stop-circle-fill me-1"></i> Detener Sensores`;
             this.ui.log("Sensores inerciales activos. Auto-calibrando postura inicial...", "success");
 
@@ -117,7 +119,9 @@ class App {
     btnToggleMode?.addEventListener("click", () => {
       const nextLocal = !this.commandController.isLocalSimulation;
       this.commandController.setLocalSimulation(nextLocal);
-      btnToggleMode.className = nextLocal ? "btn btn-outline-info px-3 py-2 fw-semibold w-100" : "btn btn-success px-3 py-2 fw-semibold w-100";
+      btnToggleMode.className = nextLocal
+        ? "btn btn-outline-info btn-sm-mobile px-2 py-2 fw-semibold w-100"
+        : "btn btn-success btn-sm-mobile px-2 py-2 fw-semibold w-100";
       btnToggleMode.innerHTML = nextLocal
         ? `<i class="bi bi-laptop me-1"></i> Modo: Simulación Local`
         : `<i class="bi bi-cloud-arrow-up-fill me-1"></i> Modo: Enlace AWS Real`;
@@ -217,10 +221,6 @@ class App {
       });
     };
 
-    bindBtn("btn-cmd-subir-brazo", "SUBIR_BRAZO", CONFIG.CATALOGO.SUBIR_BRAZO.id);
-    bindBtn("btn-cmd-bajar-brazo", "BAJAR_BRAZO", CONFIG.CATALOGO.BAJAR_BRAZO.id);
-    bindBtn("btn-cmd-giro-carro-izq", "GIRAR_CARRO_IZQ", CONFIG.CATALOGO.GIRAR_CARRO_IZQ.id);
-    bindBtn("btn-cmd-giro-carro-der", "GIRAR_CARRO_DER", CONFIG.CATALOGO.GIRAR_CARRO_DER.id);
     bindBtn("btn-cmd-luces", "LUCES", CONFIG.CATALOGO.LUCES.id);
     bindBtn("btn-cmd-sonido", "SONIDO", CONFIG.CATALOGO.SONIDO.id);
   }
@@ -229,6 +229,9 @@ class App {
     const sliderAlpha = document.getElementById("sim-slider-alpha");
     const sliderBeta = document.getElementById("sim-slider-beta");
     const sliderGamma = document.getElementById("sim-slider-gamma");
+    const lblAlpha = document.getElementById("label-sim-alpha");
+    const lblBeta = document.getElementById("label-sim-beta");
+    const lblGamma = document.getElementById("label-sim-gamma");
     const btnSimShakeUp = document.getElementById("btn-sim-shake-up");
     const btnSimShakeDown = document.getElementById("btn-sim-shake-down");
 
@@ -236,6 +239,9 @@ class App {
       const a = Number(sliderAlpha?.value || 0);
       const b = Number(sliderBeta?.value || 0);
       const g = Number(sliderGamma?.value || 0);
+      if (lblAlpha) lblAlpha.textContent = `${a}°`;
+      if (lblBeta) lblBeta.textContent = `${b}°`;
+      if (lblGamma) lblGamma.textContent = `${g}°`;
       this.sensorManager.injectOrientation(a, b, g);
     };
 

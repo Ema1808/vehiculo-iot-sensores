@@ -306,7 +306,8 @@ class App {
     // 1. Diagnóstico API
     try {
       const health = await this.apiClient.checkHealth();
-      this.ui.setNetworkStatus({ api: health.status === "online" ? "ONLINE" : "OFFLINE" });
+      const isOnline = Boolean(health && (health.estado === "En línea" || health.status === "online" || health.sistema || health.status_code === 200));
+      this.ui.setNetworkStatus({ api: isOnline ? "ONLINE" : "OFFLINE" });
     } catch {
       this.ui.setNetworkStatus({ api: "OFFLINE" });
     }

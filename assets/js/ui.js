@@ -61,18 +61,19 @@ export class UIManager {
   /**
    * Actualiza la rotación 3D del teléfono en pantalla
    */
-  updatePhoneVisualizer(alpha, beta, gamma) {
+  updatePhoneVisualizer(alpha, beta, gamma, deltaYaw = 0) {
     if (!this.phoneModel) return;
 
     // Limitamos visualmente para evitar volteretas extremas en CSS
     const clampedBeta = Math.max(-85, Math.min(85, beta || 0));
     const clampedGamma = Math.max(-85, Math.min(85, gamma || 0));
+    const clampedYaw = Math.max(-55, Math.min(55, deltaYaw || 0));
 
     // En CSS 3D: rotateX inclina adelante/atrás (Pitch), rotateY lateral (Roll), rotateZ azimut (Yaw)
-    this.phoneModel.style.transform = `rotateX(${-clampedBeta}deg) rotateY(${clampedGamma}deg) rotateZ(0deg)`;
+    this.phoneModel.style.transform = `rotateX(${-clampedBeta}deg) rotateY(${clampedGamma}deg) rotateZ(${clampedYaw}deg)`;
 
     if (this.screenContent) {
-      this.screenContent.textContent = `P: ${clampedBeta.toFixed(0)}° | R: ${clampedGamma.toFixed(0)}°`;
+      this.screenContent.textContent = `P:${clampedBeta.toFixed(0)}° R:${clampedGamma.toFixed(0)}° Y:${clampedYaw.toFixed(0)}°`;
     }
   }
 

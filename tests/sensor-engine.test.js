@@ -266,5 +266,17 @@ export function runSensorEngineTests() {
     );
   }
 
+  // --- PRUEBA 19: Giro azimutal dominante (Yaw +35°) vence a ligera deriva manual en Pitch/Roll (+12°/+11°) ---
+  {
+    orientation.resetCalibration();
+    const mixedYaw = { alpha: 35.0, beta: 12.0, gamma: 11.0, timestamp: 4000 };
+    const res = orientation.processOrientation(mixedYaw);
+    assert(
+      "19. Giro azimutal dominante (Yaw: +35°) activa GIRAR_CARRO_DER [ID: 8] pese a ligera deriva en Pitch/Roll",
+      res.commandName === "GIRAR_CARRO_DER" && res.commandId === CONFIG.CATALOGO.GIRAR_CARRO_DER.id,
+      `Esperado GIRAR_CARRO_DER(8), obtenido: ${res.commandName}(${res.commandId})`
+    );
+  }
+
   return results;
 }

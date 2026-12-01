@@ -288,7 +288,7 @@ class App {
     const orientationResult = this.orientationEngine.processOrientation(data);
 
     // 2. Actualizar visualizador 3D y telemetría
-    this.ui.updatePhoneVisualizer(data.alpha, data.beta, data.gamma);
+    this.ui.updatePhoneVisualizer(data.alpha, data.beta, data.gamma, orientationResult.deltaYaw);
     this.ui.updateAngularTelemetry(
       data.alpha,
       data.beta,

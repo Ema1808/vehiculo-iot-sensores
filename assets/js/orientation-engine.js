@@ -57,7 +57,8 @@ export class OrientationEngine {
    * Resuelve el problema del cruce de cuadrantes (ej. 359° a 2° = +3°, no -357°)
    */
   static computeCircularDifference(currentDeg, referenceDeg) {
-    const diff = (currentDeg - referenceDeg + 540) % 360 - 180;
+    const mod = (((currentDeg - referenceDeg + 540) % 360) + 360) % 360;
+    const diff = mod - 180;
     return Number(diff.toFixed(2));
   }
 
@@ -109,9 +110,43 @@ export class OrientationEngine {
       };
     }
 
-    // 3. Resolución de Prioridad de Movimiento:
-    // Prioridad 1: Marcha longitudinal (Pitch: AVANZAR / RETROCEDER) si supera zona muerta
-    if (!inPitchDeadZone && absPitch >= absRoll) {
+    // 3. Resolución por Eje Dominante (exceso sobre su respectiva zona muerta)
+    // Evita que una ligera deriva manual en Pitch/Roll (~11°) eclipse un giro intencional de cabina en Yaw (30°+)
+    const excessPitch = inPitchDeadZone ? 0 : absPitch - this.thresholds.deadZonePitch;
+    const excessRoll = inRollDeadZone ? 0 : absRoll - this.thresholds.deadZoneRoll;
+    const excessYaw = inYawDeadZone ? 0 : absYaw - this.thresholds.deadZoneYaw;
+
+    // Prioridad por eje dominante: Giro de cabina azimutal (Yaw/Alpha) si su exceso supera a Pitch y Roll
+    if (excessYaw > 0 && excessYaw > excessPitch && excessYaw > excessRoll) {
+      if (deltaYaw < 0) {
+        const score = Math.min(1.0, absYaw / this.thresholds.activeYaw);
+        return {
+          commandName: "GIRAR_CARRO_IZQ",
+          commandId: CONFIG.CATALOGO.GIRAR_CARRO_IZQ.id,
+          isNeutral: false,
+          deltaPitch,
+          deltaRoll,
+          deltaYaw,
+          score: Number(score.toFixed(2)),
+          reason: `Yaw azimutal izq: ${deltaYaw}°`
+        };
+      } else {
+        const score = Math.min(1.0, absYaw / this.thresholds.activeYaw);
+        return {
+          commandName: "GIRAR_CARRO_DER",
+          commandId: CONFIG.CATALOGO.GIRAR_CARRO_DER.id,
+          isNeutral: false,
+          deltaPitch,
+          deltaRoll,
+          deltaYaw,
+          score: Number(score.toFixed(2)),
+          reason: `Yaw azimutal der: +${deltaYaw}°`
+        };
+      }
+    }
+
+    // Marcha longitudinal (Pitch: AVANZAR / RETROCEDER) si domina sobre Roll y Yaw
+    if (excessPitch > 0 && excessPitch >= excessRoll) {
       if (deltaPitch > 0) {
         // Inclinación hacia adelante
         const score = Math.min(1.0, absPitch / this.thresholds.activePitch);
@@ -141,8 +176,8 @@ export class OrientationEngine {
       }
     }
 
-    // Prioridad 2: Giro de orugas (Roll: GIRAR_IZQUIERDA / GIRAR_DERECHA)
-    if (!inRollDeadZone) {
+    // Giro de orugas (Roll: GIRAR_IZQUIERDA / GIRAR_DERECHA)
+    if (excessRoll > 0) {
       if (deltaRoll < 0) {
         // Inclinación a la izquierda
         const score = Math.min(1.0, absRoll / this.thresholds.activeRoll);
@@ -168,35 +203,6 @@ export class OrientationEngine {
           deltaYaw,
           score: Number(score.toFixed(2)),
           reason: `Roll derecho: +${deltaRoll}°`
-        };
-      }
-    }
-
-    // Prioridad 3: Giro de cabina azimutal (Yaw/Alpha: GIRAR_CARRO_IZQ / GIRAR_CARRO_DER)
-    if (!inYawDeadZone) {
-      if (deltaYaw < 0) {
-        const score = Math.min(1.0, absYaw / this.thresholds.activeYaw);
-        return {
-          commandName: "GIRAR_CARRO_IZQ",
-          commandId: CONFIG.CATALOGO.GIRAR_CARRO_IZQ.id,
-          isNeutral: false,
-          deltaPitch,
-          deltaRoll,
-          deltaYaw,
-          score: Number(score.toFixed(2)),
-          reason: `Yaw azimutal izq: ${deltaYaw}°`
-        };
-      } else {
-        const score = Math.min(1.0, absYaw / this.thresholds.activeYaw);
-        return {
-          commandName: "GIRAR_CARRO_DER",
-          commandId: CONFIG.CATALOGO.GIRAR_CARRO_DER.id,
-          isNeutral: false,
-          deltaPitch,
-          deltaRoll,
-          deltaYaw,
-          score: Number(score.toFixed(2)),
-          reason: `Yaw azimutal der: +${deltaYaw}°`
         };
       }
     }

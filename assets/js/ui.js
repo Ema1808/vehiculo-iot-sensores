@@ -207,6 +207,17 @@ export class UIManager {
   }
 
   /**
+   * Resuelve el nombre operativo de cabina/comando a partir del ID del catálogo
+   */
+  resolveDisplayCommand(event) {
+    if (!event || typeof event !== "object") return "";
+    const id = Number(event.id_comando);
+    if (id === CONFIG.CATALOGO.GIRAR_CARRO_IZQ.id) return "GIRAR_CARRO_IZQ";
+    if (id === CONFIG.CATALOGO.GIRAR_CARRO_DER.id) return "GIRAR_CARRO_DER";
+    return event.comando || (event.id_comando != null ? `ID ${event.id_comando}` : "");
+  }
+
+  /**
    * Último evento recibido por WebSocket
    */
   setWssLastEvent(event) {
@@ -214,7 +225,7 @@ export class UIManager {
 
     if (typeof event === "object") {
       const tipo = event.tipo || "EVENTO";
-      const cmd = event.comando || event.id_comando || "";
+      const cmd = this.resolveDisplayCommand(event);
       const origen = event.origen ? `[${event.origen}]` : "";
       this.lblWssLastEvent.textContent = `${tipo}: ${cmd} ${origen}`.trim();
     } else {

@@ -360,7 +360,8 @@ class App {
     this.wsClient.onMessage = (data) => {
       this.ui.setWssLastEvent(data);
       if (data && data.tipo === "MOVIMIENTO_INDIVIDUAL") {
-        this.ui.log(`WSS Broadcast: ${data.comando} [ID: ${data.id_comando}] desde ${data.origen}`, "info");
+        const nombreCmd = this.ui.resolveDisplayCommand(data);
+        this.ui.log(`WSS Broadcast: ${nombreCmd} [ID: ${data.id_comando}] desde ${data.origen}`, "info");
       }
     };
 

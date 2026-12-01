@@ -50,19 +50,23 @@ export class SensorManager {
       throw new Error("Las APIs de DeviceOrientation y DeviceMotion no están soportadas en este navegador.");
     }
 
-    // 1. Caso iOS 13+ (Safari requiere solicitud explícita de permiso mediante promesa)
-    const requiresIOSPermission = typeof DeviceOrientationEvent !== "undefined" &&
+    // 1. Caso iOS 13+ (Safari requiere solicitud explícita dentro del mismo gesto de usuario)
+    const hasOrientPerm = typeof DeviceOrientationEvent !== "undefined" &&
       typeof DeviceOrientationEvent.requestPermission === "function";
+    const hasMotionPerm = typeof DeviceMotionEvent !== "undefined" &&
+      typeof DeviceMotionEvent.requestPermission === "function";
 
-    if (requiresIOSPermission) {
+    if (hasOrientPerm || hasMotionPerm) {
       try {
-        const orientationRes = await DeviceOrientationEvent.requestPermission();
-        let motionRes = "granted";
-        if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
-          motionRes = await DeviceMotionEvent.requestPermission();
-        }
+        // Invocar ambas promesas sincrónicamente para preservar el gesto de usuario en Safari iOS
+        const orientPromise = hasOrientPerm ? DeviceOrientationEvent.requestPermission() : Promise.resolve("granted");
+        const motionPromise = hasMotionPerm
+          ? DeviceMotionEvent.requestPermission().catch(() => "denied")
+          : Promise.resolve("granted");
 
-        if (orientationRes === "granted" && motionRes === "granted") {
+        const [orientationRes, motionRes] = await Promise.all([orientPromise, motionPromise]);
+
+        if (orientationRes === "granted" || motionRes === "granted") {
           this.permissionState = "granted";
         } else {
           this.permissionState = "denied";

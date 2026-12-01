@@ -42,6 +42,7 @@ class App {
     });
 
     this.lastRawOrientation = { alpha: 0, beta: 0, gamma: 0 };
+    this.pendingAutoCalibrate = false;
     this.healthIntervalId = null;
   }
 
@@ -58,8 +59,18 @@ class App {
       commandId: null,
       isArmed: this.commandController.isArmed,
       isLocal: this.commandController.isLocalSimulation,
-      isDeadMan: false
+      isDeadMan: false,
+      waitingNeutral: false
     });
+  }
+
+  _syncArmButtonUI(isArmed) {
+    const btnToggleArm = document.getElementById("btn-toggle-arm");
+    if (!btnToggleArm) return;
+    btnToggleArm.className = isArmed ? "btn btn-danger px-2 py-2 fw-bold w-100" : "btn btn-outline-warning px-2 py-2 fw-bold w-100";
+    btnToggleArm.innerHTML = isArmed
+      ? `<i class="bi bi-shield-slash me-1"></i> Armado`
+      : `<i class="bi bi-shield-check me-1"></i> Armar`;
   }
 
   _bindDOMEvents() {
@@ -68,6 +79,7 @@ class App {
     btnToggleSensors?.addEventListener("click", async () => {
       if (this.sensorManager.isActive) {
         this.sensorManager.stop();
+        this.pendingAutoCalibrate = false;
         btnToggleSensors.className = "btn btn-primary px-3 py-2 fw-bold w-100";
         btnToggleSensors.innerHTML = `<i class="bi bi-play-circle-fill me-1"></i> Activar Sensores Inerciales`;
         this.commandController.triggerEmergencyStop("SENSORES_DETENIDOS");
@@ -75,15 +87,22 @@ class App {
       } else {
         try {
           this.ui.log("Solicitando acceso a sensores IMU (Giroscopio y Acelerómetro)...", "info");
+          this.pendingAutoCalibrate = true;
           const ok = await this.sensorManager.start();
           if (ok) {
             btnToggleSensors.className = "btn btn-outline-danger px-3 py-2 fw-semibold w-100";
             btnToggleSensors.innerHTML = `<i class="bi bi-stop-circle-fill me-1"></i> Detener Sensores`;
-            this.ui.log("Sensores inerciales activos. Comenzando lectura en tiempo real.", "success");
-            // Calibrar postura inicial como neutral
-            this.calibrateCenter();
+            this.ui.log("Sensores inerciales activos. Auto-calibrando postura inicial...", "success");
+
+            // Verificar tras 2 segundos si el dispositivo entrega lecturas reales
+            setTimeout(() => {
+              if (this.sensorManager.isActive && !this.sensorManager.hasReceivedRealData) {
+                this.ui.log("Aviso: No se reciben eventos IMU del dispositivo. Verifica permisos de movimiento en el navegador o usa el Simulador de Escritorio.", "warning");
+              }
+            }, 2000);
           }
         } catch (err) {
+          this.pendingAutoCalibrate = false;
           this.ui.log(`Fallo al activar sensores: ${err.message}`, "error");
         }
       }
@@ -98,7 +117,7 @@ class App {
     btnToggleMode?.addEventListener("click", () => {
       const nextLocal = !this.commandController.isLocalSimulation;
       this.commandController.setLocalSimulation(nextLocal);
-      btnToggleMode.className = nextLocal ? "btn btn-outline-info px-3 py-2 fw-semibold" : "btn btn-success px-3 py-2 fw-semibold";
+      btnToggleMode.className = nextLocal ? "btn btn-outline-info px-3 py-2 fw-semibold w-100" : "btn btn-success px-3 py-2 fw-semibold w-100";
       btnToggleMode.innerHTML = nextLocal
         ? `<i class="bi bi-laptop me-1"></i> Modo: Simulación Local`
         : `<i class="bi bi-cloud-arrow-up-fill me-1"></i> Modo: Enlace AWS Real`;
@@ -111,12 +130,17 @@ class App {
     btnToggleArm?.addEventListener("click", () => {
       const nextArmed = !this.commandController.isArmed;
       const success = this.commandController.setArmed(nextArmed);
+      this._syncArmButtonUI(this.commandController.isArmed);
       if (success) {
-        btnToggleArm.className = nextArmed ? "btn btn-danger px-3 py-2 fw-bold" : "btn btn-outline-warning px-3 py-2 fw-bold";
-        btnToggleArm.innerHTML = nextArmed
-          ? `<i class="bi bi-shield-slash me-1"></i> Desarmar (Pausar Envío)`
-          : `<i class="bi bi-shield-check me-1"></i> Armar (Habilitar Envío)`;
         this.ui.log(`Sistema ${nextArmed ? "ARMADO" : "DESARMADO"}.`, nextArmed ? "warning" : "info");
+      } else if (nextArmed) {
+        const btnDeadMan = document.getElementById("btn-dead-man");
+        const statusText = document.getElementById("dead-man-status-text");
+        btnDeadMan?.scrollIntoView({ behavior: "smooth", block: "center" });
+        btnDeadMan?.classList.add("waiting-neutral");
+        if (statusText) {
+          statusText.textContent = "👇 MANTÉN PRESIONADO AQUÍ PARA ARMAR";
+        }
       }
     });
 
@@ -127,28 +151,56 @@ class App {
       this.ui.log("¡PARADA DE EMERGENCIA ACTIVADA POR USUARIO!", "danger");
     });
 
-    // 6. Gatillo de Hombre Muerto (Dead-Man Switch)
+    // 6. Gatillo de Hombre Muerto (Dead-Man Switch — Pointer Events con captura táctil segura)
     const btnDeadMan = document.getElementById("btn-dead-man");
     if (btnDeadMan) {
+      let activePointerId = null;
+
       const activateDeadMan = (e) => {
         e.preventDefault();
+        if (activePointerId !== null) return;
+        activePointerId = e.pointerId;
+        try {
+          btnDeadMan.setPointerCapture(e.pointerId);
+        } catch {
+          // Algunos navegadores no permiten capture en eventos sintéticos
+        }
         this.commandController.setDeadManPressed(true);
-        this.ui.setDeadManVisual(true);
+        this._syncArmButtonUI(this.commandController.isArmed);
       };
 
       const deactivateDeadMan = (e) => {
+        if (activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) {
+          return;
+        }
         e.preventDefault();
+        activePointerId = null;
         this.commandController.setDeadManPressed(false);
-        this.ui.setDeadManVisual(false);
+        this._syncArmButtonUI(this.commandController.isArmed);
       };
 
       btnDeadMan.addEventListener("pointerdown", activateDeadMan);
       btnDeadMan.addEventListener("pointerup", deactivateDeadMan);
       btnDeadMan.addEventListener("pointercancel", deactivateDeadMan);
-      btnDeadMan.addEventListener("pointerleave", deactivateDeadMan);
-      btnDeadMan.addEventListener("touchstart", activateDeadMan, { passive: false });
-      btnDeadMan.addEventListener("touchend", deactivateDeadMan, { passive: false });
+      btnDeadMan.addEventListener("lostpointercapture", deactivateDeadMan);
+      btnDeadMan.addEventListener("contextmenu", (e) => e.preventDefault());
     }
+
+    // Atajo de teclado (Barra espaciadora) como Hombre Muerto en Simulador de Escritorio
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space" && !e.repeat && document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "BUTTON") {
+        e.preventDefault();
+        this.commandController.setDeadManPressed(true);
+        this._syncArmButtonUI(this.commandController.isArmed);
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "Space" && this.commandController.isDeadManPressed) {
+        e.preventDefault();
+        this.commandController.setDeadManPressed(false);
+        this._syncArmButtonUI(this.commandController.isArmed);
+      }
+    });
 
     // 7. Botones de Mecanismos Auxiliares
     this._bindAuxiliaryButtons();
@@ -220,6 +272,12 @@ class App {
   _handleOrientationData(data) {
     this.lastRawOrientation = data;
 
+    // Auto-calibrar al recibir el primer dato real del giroscopio
+    if (this.pendingAutoCalibrate) {
+      this.pendingAutoCalibrate = false;
+      this.calibrateCenter();
+    }
+
     // 1. Motor cinemático angular
     const orientationResult = this.orientationEngine.processOrientation(data);
 
@@ -254,6 +312,7 @@ class App {
 
   _handleCommandChange(state) {
     this.ui.updateHUD(state);
+    this._syncArmButtonUI(state.isArmed);
     if (state.command !== "NEUTRAL") {
       this.ui.log(`Gesto sensorial detectado: ${state.command} (${state.context?.reason || "Válido"})`, state.command === "DETENER" ? "danger" : "info");
     }
@@ -275,6 +334,14 @@ class App {
   }
 
   _handleSafetyAlert({ reason }) {
+    if (reason === "ARMADO_RECHAZADO_REQUIERE_HOMBRE_MUERTO") {
+      this.ui.log("Seguridad: Mantén presionado el gatillo dorado de Hombre Muerto para armar y transmitir.", "warning");
+      return;
+    }
+    if (reason === "ESPERANDO_NEUTRO_PARA_ARMAR") {
+      this.ui.log("Seguridad: Nivela el teléfono en zona neutra (o pulsa Calibrar) para armar.", "warning");
+      return;
+    }
     this.ui.log(`ALERTA DE SEGURIDAD: ${reason}. Deteniendo vehículo.`, "danger");
   }
 

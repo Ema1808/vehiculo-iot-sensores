@@ -126,6 +126,17 @@ body {
   color: #ffb74d;
   transition: all 0.15s ease-in-out;
   box-shadow: 0 4px 15px rgba(255, 145, 0, 0.2);
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.btn-dead-man.waiting-neutral {
+  border-color: #ffd600 !important;
+  background: linear-gradient(180deg, #423100 0%, #241a00 100%) !important;
+  color: #fff59d !important;
+  box-shadow: 0 0 22px rgba(255, 214, 0, 0.45) !important;
 }
 
 .btn-dead-man.active-held {

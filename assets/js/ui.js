@@ -150,22 +150,28 @@ export class UIManager {
     }
 
     // 5. Hombre Muerto
-    this.setDeadManVisual(state.isDeadMan);
+    this.setDeadManVisual(state.isDeadMan, state.waitingNeutral);
   }
 
   /**
    * Actualiza el aspecto visual del botón de Hombre Muerto
    */
-  setDeadManVisual(isHeld) {
+  setDeadManVisual(isHeld, waitingNeutral = false) {
     if (!this.btnDeadMan) return;
 
-    if (isHeld) {
+    this.btnDeadMan.classList.remove("active-held", "waiting-neutral");
+
+    if (isHeld && waitingNeutral) {
+      this.btnDeadMan.classList.add("waiting-neutral");
+      if (this.deadManStatusText) {
+        this.deadManStatusText.textContent = "NIVELA EL TELÉFONO A NEUTRO PARA ARMAR";
+      }
+    } else if (isHeld) {
       this.btnDeadMan.classList.add("active-held");
       if (this.deadManStatusText) {
-        this.deadManStatusText.textContent = "HABILITADO — TRANSMISIÓN ACTIVA";
+        this.deadManStatusText.textContent = "HABILITADO — MUEVE EL TELÉFONO";
       }
     } else {
-      this.btnDeadMan.classList.remove("active-held");
       if (this.deadManStatusText) {
         this.deadManStatusText.textContent = "MANTÉN PRESIONADO PARA HABILITAR";
       }

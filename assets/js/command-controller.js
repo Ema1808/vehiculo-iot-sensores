@@ -21,10 +21,13 @@ export class CommandController {
     this.isArmed = options.isArmed ?? CONFIG.DEFAULTS.ARMED; // false
     this.isLocalSimulation = options.isLocalSimulation ?? CONFIG.DEFAULTS.LOCAL_SIMULATION; // true
     this.isDeadManPressed = false; // Requiere toque físico continuo
+    this.lastIsNeutral = true; // Postura actual en zona neutra
+    this.waitingForNeutralToArm = false; // Espera retorno a neutro al presionar gatillo inclinado
     this.vehicleId = options.vehicleId || CONFIG.VEHICLE.DEFAULT_ID;
 
     // Estados de comando y temporizadores
     this.currentActiveCommand = "NEUTRAL";
+    this.lastDispatchedHttpCommand = null;
     this.pendingCommand = "NEUTRAL";
     this.pendingCommandStartTime = 0;
     this.lastSensorDataTime = performance.now();
@@ -58,8 +61,31 @@ export class CommandController {
       return false;
     }
 
+    if (next && !this.lastIsNeutral) {
+      this.waitingForNeutralToArm = true;
+      if (typeof this.onSafetyAlert === "function") {
+        this.onSafetyAlert({ reason: "ESPERANDO_NEUTRO_PARA_ARMAR" });
+      }
+      return false;
+    }
+
     this.isArmed = next;
-    if (!this.isArmed) {
+    this.waitingForNeutralToArm = false;
+    if (this.isArmed) {
+      // Reiniciar estado activo para que el primer gesto estable tras armar siempre se transmita
+      this.currentActiveCommand = "NEUTRAL";
+      this.pendingCommand = "NEUTRAL";
+      this._notifyStateChange({
+        command: "NEUTRAL",
+        commandId: null,
+        context: { reason: "Sistema ARMADO y listo" },
+        isArmed: this.isArmed,
+        isLocal: this.isLocalSimulation,
+        isDeadMan: this.isDeadManPressed,
+        waitingNeutral: false,
+        timestamp: performance.now()
+      });
+    } else {
       this.triggerEmergencyStop("DESARMADO_POR_USUARIO");
     }
     return true;
@@ -67,6 +93,16 @@ export class CommandController {
 
   setLocalSimulation(local) {
     this.isLocalSimulation = Boolean(local);
+    this._notifyStateChange({
+      command: this.currentActiveCommand,
+      commandId: CONFIG.CATALOGO[this.currentActiveCommand]?.id ?? null,
+      context: { reason: this.isLocalSimulation ? "Modo Simulación Local" : "Modo Enlace AWS Real" },
+      isArmed: this.isArmed,
+      isLocal: this.isLocalSimulation,
+      isDeadMan: this.isDeadManPressed,
+      waitingNeutral: this.waitingForNeutralToArm,
+      timestamp: performance.now()
+    });
   }
 
   setVehicleId(id) {
@@ -74,17 +110,66 @@ export class CommandController {
   }
 
   /**
-   * Actualiza el estado del gatillo de Hombre Muerto (Dead-Man Switch)
-   * Al soltar el dedo, desarma de inmediato el sistema y solicita STOP prioritario
+   * Actualiza el estado del gatillo de Hombre Muerto (Dead-Man Switch).
+   * - Al mantener presionado en postura neutra: ARMA automáticamente el sistema.
+   * - Al mantener presionado fuera de neutro: espera retorno a neutro antes de armar.
+   * - Al soltar el dedo: desarma de inmediato el sistema y solicita STOP prioritario.
    */
   setDeadManPressed(pressed) {
-    this.isDeadManPressed = Boolean(pressed);
+    const nextPressed = Boolean(pressed);
+    if (nextPressed === this.isDeadManPressed) return;
+    this.isDeadManPressed = nextPressed;
 
-    if (!this.isDeadManPressed) {
+    if (this.isDeadManPressed) {
+      if (this.lastIsNeutral) {
+        this.isArmed = true;
+        this.waitingForNeutralToArm = false;
+        this.currentActiveCommand = "NEUTRAL";
+        this.pendingCommand = "NEUTRAL";
+        this._notifyStateChange({
+          command: "NEUTRAL",
+          commandId: null,
+          context: { reason: "Gatillo activo — Mueve el teléfono" },
+          isArmed: true,
+          isLocal: this.isLocalSimulation,
+          isDeadMan: true,
+          waitingNeutral: false,
+          timestamp: performance.now()
+        });
+      } else {
+        this.isArmed = false;
+        this.waitingForNeutralToArm = true;
+        this._notifyStateChange({
+          command: "NEUTRAL",
+          commandId: null,
+          context: { reason: "Nivela el teléfono a zona neutra para armar" },
+          isArmed: false,
+          isLocal: this.isLocalSimulation,
+          isDeadMan: true,
+          waitingNeutral: true,
+          timestamp: performance.now()
+        });
+        if (typeof this.onSafetyAlert === "function") {
+          this.onSafetyAlert({ reason: "ESPERANDO_NEUTRO_PARA_ARMAR" });
+        }
+      }
+    } else {
       // Usuario soltó el botón de hombre muerto
+      this.waitingForNeutralToArm = false;
       if (this.isArmed) {
         this.isArmed = false;
         this.triggerEmergencyStop("HOMBRE_MUERTO_LIBERADO");
+      } else {
+        this._notifyStateChange({
+          command: "NEUTRAL",
+          commandId: null,
+          context: { reason: "Desarmado (seguro)" },
+          isArmed: false,
+          isLocal: this.isLocalSimulation,
+          isDeadMan: false,
+          waitingNeutral: false,
+          timestamp: performance.now()
+        });
       }
     }
   }
@@ -94,6 +179,25 @@ export class CommandController {
    */
   updateOrientationInput(orientationResult, now = performance.now()) {
     this.lastSensorDataTime = now;
+    this.lastIsNeutral = Boolean(!orientationResult || orientationResult.isNeutral);
+
+    // Auto-armar si el usuario mantiene presionado el gatillo y acaba de llegar a zona neutra
+    if (this.isDeadManPressed && !this.isArmed && this.waitingForNeutralToArm && this.lastIsNeutral) {
+      this.isArmed = true;
+      this.waitingForNeutralToArm = false;
+      this.currentActiveCommand = "NEUTRAL";
+      this.pendingCommand = "NEUTRAL";
+      this._notifyStateChange({
+        command: "NEUTRAL",
+        commandId: null,
+        context: { reason: "Postura neutra confirmada — ARMADO" },
+        isArmed: true,
+        isLocal: this.isLocalSimulation,
+        isDeadMan: true,
+        waitingNeutral: false,
+        timestamp: now
+      });
+    }
 
     // Si la orientación está suspendida tras una sacudida de pala, comprobar si ya concluyó el pulso
     if (this.isOrientationSuspended) {
@@ -172,6 +276,7 @@ export class CommandController {
       isArmed: this.isArmed,
       isLocal: this.isLocalSimulation,
       isDeadMan: this.isDeadManPressed,
+      waitingNeutral: this.waitingForNeutralToArm,
       timestamp: now
     });
 
@@ -185,8 +290,23 @@ export class CommandController {
       return;
     }
 
-    // Si es comando neutro, no necesita enviar petición REST continua
+    // Al regresar a zona neutra desde un movimiento activo, enviar DETENER (ID: 9) una sola vez
     if (commandName === "NEUTRAL") {
+      if (this.lastDispatchedHttpCommand && this.lastDispatchedHttpCommand !== "DETENER") {
+        this.lastHttpSendTime = now;
+        this.lastDispatchedHttpCommand = "DETENER";
+        await this._dispatchHttpRequest("DETENER", CONFIG.CATALOGO.DETENER.id);
+      }
+      return;
+    }
+
+    // Evitar duplicados idénticos consecutivos en red (salvo sacudidas/auxiliares o STOP)
+    if (
+      commandName === this.lastDispatchedHttpCommand &&
+      commandName !== "DETENER" &&
+      context?.reason !== "BOTON_AUXILIAR" &&
+      !context?.isShake
+    ) {
       return;
     }
 
@@ -196,6 +316,7 @@ export class CommandController {
     }
 
     this.lastHttpSendTime = now;
+    this.lastDispatchedHttpCommand = commandName;
     await this._dispatchHttpRequest(commandName, commandId);
   }
 
@@ -226,6 +347,16 @@ export class CommandController {
 
       // Si falla la comunicación en vivo, desarmamos por precaución
       this.isArmed = false;
+      this._notifyStateChange({
+        command: "DETENER",
+        commandId: CONFIG.CATALOGO.DETENER.id,
+        context: { reason: "Desarmado por fallo de comunicación" },
+        isArmed: false,
+        isLocal: this.isLocalSimulation,
+        isDeadMan: this.isDeadManPressed,
+        waitingNeutral: false,
+        timestamp: performance.now()
+      });
     }
   }
 
@@ -241,10 +372,12 @@ export class CommandController {
     this._notifyStateChange({
       command: "DETENER",
       commandId: CONFIG.CATALOGO.DETENER.id,
+      context: { reason },
       reason,
       isArmed: this.isArmed,
       isLocal: this.isLocalSimulation,
       isDeadMan: this.isDeadManPressed,
+      waitingNeutral: false,
       timestamp: now
     });
 
@@ -254,6 +387,7 @@ export class CommandController {
 
     // Si no es simulación local, emite el STOP por HTTP a AWS de inmediato
     if (!this.isLocalSimulation) {
+      this.lastDispatchedHttpCommand = "DETENER";
       this._dispatchHttpRequest("DETENER", CONFIG.CATALOGO.DETENER.id);
     }
   }

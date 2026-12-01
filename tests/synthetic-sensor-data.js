@@ -33,11 +33,11 @@ export class SyntheticSensorData {
     return { alpha: 0.0, beta: -2.0, gamma: rollDeg, absolute: false, timestamp: 1000 };
   }
 
-  static createLeftYaw(yawDeg = 340.0) { // -20° respecto a 0°
+  static createLeftYaw(yawDeg = 25.0) { // +25° antihorario W3C (giro a la izquierda)
     return { alpha: yawDeg, beta: 2.0, gamma: 0.0, absolute: false, timestamp: 1000 };
   }
 
-  static createRightYaw(yawDeg = 25.0) { // +25° respecto a 0°
+  static createRightYaw(yawDeg = 340.0) { // -20° horario W3C (giro a la derecha)
     return { alpha: yawDeg, beta: -1.0, gamma: 0.0, absolute: false, timestamp: 1000 };
   }
 

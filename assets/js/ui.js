@@ -69,8 +69,8 @@ export class UIManager {
     const clampedGamma = Math.max(-85, Math.min(85, gamma || 0));
     const clampedYaw = Math.max(-55, Math.min(55, deltaYaw || 0));
 
-    // En CSS 3D: rotateX inclina adelante/atrás (Pitch), rotateY lateral (Roll), rotateZ azimut (Yaw)
-    this.phoneModel.style.transform = `rotateX(${-clampedBeta}deg) rotateY(${clampedGamma}deg) rotateZ(${clampedYaw}deg)`;
+    // En CSS 3D: rotateX inclina adelante/atrás (Pitch), rotateY lateral (Roll), rotateZ(-Yaw) coincide con giro antihorario W3C
+    this.phoneModel.style.transform = `rotateX(${-clampedBeta}deg) rotateY(${clampedGamma}deg) rotateZ(${-clampedYaw}deg)`;
 
     if (this.screenContent) {
       this.screenContent.textContent = `P:${clampedBeta.toFixed(0)}° R:${clampedGamma.toFixed(0)}° Y:${clampedYaw.toFixed(0)}°`;

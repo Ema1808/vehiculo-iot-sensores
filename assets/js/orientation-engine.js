@@ -117,8 +117,10 @@ export class OrientationEngine {
     const excessYaw = inYawDeadZone ? 0 : absYaw - this.thresholds.deadZoneYaw;
 
     // Prioridad por eje dominante: Giro de cabina azimutal (Yaw/Alpha) si su exceso supera a Pitch y Roll
+    // Convención W3C verificada en teléfono real: girar a la izquierda (antihorario) incrementa α (+Δα);
+    // girar a la derecha (horario) decrementa α (-Δα).
     if (excessYaw > 0 && excessYaw > excessPitch && excessYaw > excessRoll) {
-      if (deltaYaw < 0) {
+      if (deltaYaw > 0) {
         const score = Math.min(1.0, absYaw / this.thresholds.activeYaw);
         return {
           commandName: "GIRAR_CARRO_IZQ",
@@ -128,7 +130,7 @@ export class OrientationEngine {
           deltaRoll,
           deltaYaw,
           score: Number(score.toFixed(2)),
-          reason: `Yaw azimutal izq: ${deltaYaw}°`
+          reason: `Yaw azimutal izq: +${deltaYaw}°`
         };
       } else {
         const score = Math.min(1.0, absYaw / this.thresholds.activeYaw);
@@ -140,7 +142,7 @@ export class OrientationEngine {
           deltaRoll,
           deltaYaw,
           score: Number(score.toFixed(2)),
-          reason: `Yaw azimutal der: +${deltaYaw}°`
+          reason: `Yaw azimutal der: ${deltaYaw}°`
         };
       }
     }

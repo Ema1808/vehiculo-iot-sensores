@@ -98,20 +98,18 @@ export const CONFIG = {
       id: 7,
       codigo: 7,
       nombre: "GIRAR_CARRO_IZQ",
-      nombreRds: "ABRIR_PALA",
       categoria: "CABINA",
       desc: "Rotación cabina izquierda",
-      sensor: "Giro azimutal a la izquierda (Yaw: -α)",
+      sensor: "Giro azimutal a la izquierda (Yaw: +α)",
       icono: "bi-arrow-counterclockwise"
     },
     GIRAR_CARRO_DER: {
       id: 8,
       codigo: 8,
       nombre: "GIRAR_CARRO_DER",
-      nombreRds: "CERRAR_PALA",
       categoria: "CABINA",
       desc: "Rotación cabina derecha",
-      sensor: "Giro azimutal a la derecha (Yaw: +α)",
+      sensor: "Giro azimutal a la derecha (Yaw: -α)",
       icono: "bi-arrow-clockwise"
     },
     DETENER: {

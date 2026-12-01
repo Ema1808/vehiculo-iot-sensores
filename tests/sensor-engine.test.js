@@ -97,10 +97,10 @@ export function runSensorEngineTests() {
 
   // --- PRUEBA 7: Rotación azimutal izquierda activa GIRAR_CARRO_IZQ ---
   {
-    const leftYaw = SyntheticSensorData.createLeftYaw(340.0); // Δα = -20° (< -15°)
+    const leftYaw = SyntheticSensorData.createLeftYaw(25.0); // Δα = +25° antihorario W3C (> +15°)
     const res = orientation.processOrientation(leftYaw);
     assert(
-      "7. Rotación azimutal izquierda (Yaw: Δα = -20°) activa GIRAR_CARRO_IZQ [ID: 7]",
+      "7. Rotación azimutal izquierda (Yaw W3C: Δα = +25°) activa GIRAR_CARRO_IZQ [ID: 7]",
       res.commandName === "GIRAR_CARRO_IZQ" && res.commandId === CONFIG.CATALOGO.GIRAR_CARRO_IZQ.id,
       `Esperado GIRAR_CARRO_IZQ(7), obtenido: ${res.commandName}(${res.commandId})`
     );
@@ -108,10 +108,10 @@ export function runSensorEngineTests() {
 
   // --- PRUEBA 8: Rotación azimutal derecha activa GIRAR_CARRO_DER ---
   {
-    const rightYaw = SyntheticSensorData.createRightYaw(25.0); // Δα = +25° (> +15°)
+    const rightYaw = SyntheticSensorData.createRightYaw(340.0); // Δα = -20° horario W3C (< -15°)
     const res = orientation.processOrientation(rightYaw);
     assert(
-      "8. Rotación azimutal derecha (Yaw: Δα = +25°) activa GIRAR_CARRO_DER [ID: 8]",
+      "8. Rotación azimutal derecha (Yaw W3C: Δα = -20°) activa GIRAR_CARRO_DER [ID: 8]",
       res.commandName === "GIRAR_CARRO_DER" && res.commandId === CONFIG.CATALOGO.GIRAR_CARRO_DER.id,
       `Esperado GIRAR_CARRO_DER(8), obtenido: ${res.commandName}(${res.commandId})`
     );
@@ -266,13 +266,13 @@ export function runSensorEngineTests() {
     );
   }
 
-  // --- PRUEBA 19: Giro azimutal dominante (Yaw +35°) vence a ligera deriva manual en Pitch/Roll (+12°/+11°) ---
+  // --- PRUEBA 19: Giro azimutal dominante (Yaw W3C -35° = 325°) vence a ligera deriva manual en Pitch/Roll (+12°/+11°) ---
   {
     orientation.resetCalibration();
-    const mixedYaw = { alpha: 35.0, beta: 12.0, gamma: 11.0, timestamp: 4000 };
+    const mixedYaw = { alpha: 325.0, beta: 12.0, gamma: 11.0, timestamp: 4000 };
     const res = orientation.processOrientation(mixedYaw);
     assert(
-      "19. Giro azimutal dominante (Yaw: +35°) activa GIRAR_CARRO_DER [ID: 8] pese a ligera deriva en Pitch/Roll",
+      "19. Giro azimutal dominante (Yaw W3C: -35°) activa GIRAR_CARRO_DER [ID: 8] pese a ligera deriva en Pitch/Roll",
       res.commandName === "GIRAR_CARRO_DER" && res.commandId === CONFIG.CATALOGO.GIRAR_CARRO_DER.id,
       `Esperado GIRAR_CARRO_DER(8), obtenido: ${res.commandName}(${res.commandId})`
     );
